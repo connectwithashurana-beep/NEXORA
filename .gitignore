@@ -1,0 +1,12 @@
+.env
+*.pyc
+__pycache__/
+node_modules/
+dist/
+.venv/
+venv/
+staticfiles/
+media/
+.coverage
+.pytest_cache/
+*.zip

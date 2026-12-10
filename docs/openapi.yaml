@@ -1,0 +1,1876 @@
+openapi: 3.0.3
+info:
+  title: NEXORA API
+  version: 1.0.0-phase1
+  description: |-
+    Enterprise multi-tenant business management platform.
+
+    **Authentication:** obtain tokens from `POST /api/v1/auth/login/` and send `Authorization: Bearer <access>`.
+
+    **Tenancy:** the company is *always* derived server-side from the authenticated user. No endpoint accepts a company id from the client.
+paths:
+  /api/v1/audit-logs/:
+    get:
+      operationId: api_v1_audit_logs_list
+      description: |-
+        Restricts a view's queryset to the authenticated user's company and injects the company on
+        create. Put it BEFORE the DRF generic/viewset base class.
+
+        * The tenant comes from ``request.user.company_id`` (loaded from the database by the
+          authentication class) - never from the URL, query string, headers or body.
+        * Fails closed: a user without a company (e.g. a Super Admin on a tenant endpoint) gets
+          an empty queryset, so any detail lookup is a 404.
+        * Cross-tenant IDs return 404 (not 403) so object existence is not leaked.
+      summary: Audit trail for my company
+      parameters:
+      - in: query
+        name: action
+        schema:
+          type: string
+      - in: query
+        name: action_prefix
+        schema:
+          type: string
+      - in: query
+        name: actor
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: created_after
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_before
+        schema:
+          type: string
+          format: date-time
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: target_id
+        schema:
+          type: string
+      - in: query
+        name: target_type
+        schema:
+          type: string
+      tags:
+      - Audit
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditLogList'
+          description: ''
+  /api/v1/audit-logs/{id}/:
+    get:
+      operationId: api_v1_audit_logs_retrieve
+      description: |-
+        Restricts a view's queryset to the authenticated user's company and injects the company on
+        create. Put it BEFORE the DRF generic/viewset base class.
+
+        * The tenant comes from ``request.user.company_id`` (loaded from the database by the
+          authentication class) - never from the URL, query string, headers or body.
+        * Fails closed: a user without a company (e.g. a Super Admin on a tenant endpoint) gets
+          an empty queryset, so any detail lookup is a 404.
+        * Cross-tenant IDs return 404 (not 403) so object existence is not leaked.
+      summary: Audit trail for my company
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this audit log.
+        required: true
+      tags:
+      - Audit
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLog'
+          description: ''
+  /api/v1/auth/change-password/:
+    post:
+      operationId: api_v1_auth_change_password_create
+      description: Signs out all other sessions and returns a fresh token pair for
+        this one.
+      summary: Change password
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+  /api/v1/auth/login/:
+    post:
+      operationId: api_v1_auth_login_create
+      description: |-
+        Unauthenticated endpoint. Declaring a WWW-Authenticate header makes DRF answer a failed
+        credential check with 401 (without it DRF downgrades AuthenticationFailed to 403).
+      summary: Sign in
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: ''
+        '401':
+          description: Invalid credentials (identical for unknown email / wrong password
+            / locked).
+        '403':
+          description: '`email_not_verified`, `account_disabled` or `company_suspended`.'
+        '429':
+          description: Throttled.
+  /api/v1/auth/logout/:
+    post:
+      operationId: api_v1_auth_logout_create
+      summary: Sign out (blacklists the refresh token)
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RefreshInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RefreshInputRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+  /api/v1/auth/logout-all/:
+    post:
+      operationId: api_v1_auth_logout_all_create
+      summary: Sign out of every device
+      tags:
+      - Auth
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+  /api/v1/auth/me/:
+    get:
+      operationId: api_v1_auth_me_retrieve
+      summary: Current user, role, permissions and company
+      tags:
+      - Auth
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+    patch:
+      operationId: api_v1_auth_me_partial_update
+      summary: Update own profile
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMeUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMeUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMeUpdateRequest'
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+  /api/v1/auth/password-reset/:
+    post:
+      operationId: api_v1_auth_password_reset_create
+      description: Always returns 200, whether or not the address is registered.
+      summary: Request a password-reset email
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+  /api/v1/auth/password-reset/confirm/:
+    post:
+      operationId: api_v1_auth_password_reset_confirm_create
+      description: Single-use. Also signs out every existing session and clears any
+        login lock.
+      summary: Set a new password using an emailed link
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+  /api/v1/auth/register-company/:
+    post:
+      operationId: api_v1_auth_register_company_create
+      description: Creates a new company (tenant) and its **Company Owner** account
+        in one transaction. The role is always `owner`; it cannot be supplied. A verification
+        email is sent.
+      summary: Register a company and its owner
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyRegistrationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompanyRegistrationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompanyRegistrationRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+  /api/v1/auth/resend-verification/:
+    post:
+      operationId: api_v1_auth_resend_verification_create
+      description: Always returns 200, whether or not the address is registered.
+      summary: Resend verification email
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+  /api/v1/auth/token/refresh/:
+    post:
+      operationId: api_v1_auth_token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      summary: Rotate tokens
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RefreshInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RefreshInputRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+  /api/v1/auth/verify-email/:
+    post:
+      operationId: api_v1_auth_verify_email_create
+      description: |-
+        Unauthenticated endpoint. Declaring a WWW-Authenticate header makes DRF answer a failed
+        credential check with 401 (without it DRF downgrades AuthenticationFailed to 403).
+      summary: Confirm email address
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+  /api/v1/company/:
+    get:
+      operationId: api_v1_company_retrieve
+      description: |-
+        The caller's own company. There is deliberately no company id in the URL: the tenant is the
+        authenticated user's company, so there is nothing to tamper with.
+      summary: Get my company
+      tags:
+      - Company
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+          description: ''
+    patch:
+      operationId: api_v1_company_partial_update
+      description: |-
+        The caller's own company. There is deliberately no company id in the URL: the tenant is the
+        authenticated user's company, so there is nothing to tamper with.
+      summary: Update my company's settings & branding
+      tags:
+      - Company
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedCompanyUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedCompanyUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedCompanyUpdateRequest'
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+          description: ''
+  /api/v1/platform/audit-logs/:
+    get:
+      operationId: api_v1_platform_audit_logs_list
+      summary: Platform-wide audit trail (Super Admin)
+      parameters:
+      - in: query
+        name: action
+        schema:
+          type: string
+      - in: query
+        name: action_prefix
+        schema:
+          type: string
+      - in: query
+        name: actor
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: company
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: created_after
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_before
+        schema:
+          type: string
+          format: date-time
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: target_id
+        schema:
+          type: string
+      - in: query
+        name: target_type
+        schema:
+          type: string
+      tags:
+      - Platform
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditLogList'
+          description: ''
+  /api/v1/platform/audit-logs/{id}/:
+    get:
+      operationId: api_v1_platform_audit_logs_retrieve
+      summary: Platform-wide audit trail (Super Admin)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this audit log.
+        required: true
+      tags:
+      - Platform
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLog'
+          description: ''
+  /api/v1/platform/companies/:
+    get:
+      operationId: api_v1_platform_companies_list
+      description: Super Admin only. The one explicit, audited way to see across tenants.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - suspended
+        description: |-
+          * `active` - Active
+          * `suspended` - Suspended
+      tags:
+      - Platform
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPlatformCompanyList'
+          description: ''
+  /api/v1/platform/companies/{id}/:
+    get:
+      operationId: api_v1_platform_companies_retrieve
+      description: Super Admin only. The one explicit, audited way to see across tenants.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this company.
+        required: true
+      tags:
+      - Platform
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformCompany'
+          description: ''
+  /api/v1/platform/companies/{id}/activate/:
+    post:
+      operationId: api_v1_platform_companies_activate_create
+      description: Super Admin only. The one explicit, audited way to see across tenants.
+      summary: Reactivate a company
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this company.
+        required: true
+      tags:
+      - Platform
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformCompany'
+          description: ''
+  /api/v1/platform/companies/{id}/suspend/:
+    post:
+      operationId: api_v1_platform_companies_suspend_create
+      description: Super Admin only. The one explicit, audited way to see across tenants.
+      summary: Suspend a company (blocks all of its users immediately)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this company.
+        required: true
+      tags:
+      - Platform
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspendRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SuspendRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SuspendRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformCompany'
+          description: ''
+  /api/v1/platform/overview/:
+    get:
+      operationId: api_v1_platform_overview_retrieve
+      summary: Platform-wide counts (real database aggregates)
+      tags:
+      - Platform
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformOverview'
+          description: ''
+  /api/v1/users/:
+    get:
+      operationId: api_v1_users_list
+      description: |-
+        Company-scoped user management. Every query is restricted to the caller's own company on the
+        server; other companies' users are simply not reachable (404). Hard delete is not offered -
+        deactivate instead, which preserves the audit trail.
+      parameters:
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - in: query
+        name: is_email_verified
+        schema:
+          type: boolean
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: role
+        schema:
+          type: string
+          enum:
+          - admin
+          - employee
+          - finance_manager
+          - hr_manager
+          - inventory_manager
+          - owner
+          - project_manager
+          - sales_manager
+          - super_admin
+        description: |-
+          * `super_admin` - Super Admin
+          * `owner` - Company Owner
+          * `admin` - Company Admin
+          * `hr_manager` - HR Manager
+          * `finance_manager` - Finance Manager
+          * `sales_manager` - Sales Manager
+          * `inventory_manager` - Inventory Manager
+          * `project_manager` - Project Manager
+          * `employee` - Employee
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedUserList'
+          description: ''
+    post:
+      operationId: api_v1_users_create
+      description: |-
+        Company-scoped user management. Every query is restricted to the caller's own company on the
+        server; other companies' users are simply not reachable (404). Hard delete is not offered -
+        deactivate instead, which preserves the audit trail.
+      summary: Invite a user into your company
+      tags:
+      - Users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/users/{id}/:
+    get:
+      operationId: api_v1_users_retrieve
+      description: |-
+        Company-scoped user management. Every query is restricted to the caller's own company on the
+        server; other companies' users are simply not reachable (404). Hard delete is not offered -
+        deactivate instead, which preserves the audit trail.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this user.
+        required: true
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+    patch:
+      operationId: api_v1_users_partial_update
+      description: |-
+        Company-scoped user management. Every query is restricted to the caller's own company on the
+        server; other companies' users are simply not reachable (404). Hard delete is not offered -
+        deactivate instead, which preserves the audit trail.
+      summary: Update a user's profile fields (not role, email or company)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this user.
+        required: true
+      tags:
+      - Users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/users/{id}/activate/:
+    post:
+      operationId: api_v1_users_activate_create
+      description: |-
+        Company-scoped user management. Every query is restricted to the caller's own company on the
+        server; other companies' users are simply not reachable (404). Hard delete is not offered -
+        deactivate instead, which preserves the audit trail.
+      summary: Reactivate a user
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this user.
+        required: true
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/users/{id}/change-role/:
+    post:
+      operationId: api_v1_users_change_role_create
+      description: |-
+        Company-scoped user management. Every query is restricted to the caller's own company on the
+        server; other companies' users are simply not reachable (404). Hard delete is not offered -
+        deactivate instead, which preserves the audit trail.
+      summary: Change a user's role
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this user.
+        required: true
+      tags:
+      - Users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleChangeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RoleChangeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RoleChangeRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/users/{id}/deactivate/:
+    post:
+      operationId: api_v1_users_deactivate_create
+      description: |-
+        Company-scoped user management. Every query is restricted to the caller's own company on the
+        server; other companies' users are simply not reachable (404). Hard delete is not offered -
+        deactivate instead, which preserves the audit trail.
+      summary: Deactivate (and sign out) a user
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this user.
+        required: true
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/users/{id}/resend-invitation/:
+    post:
+      operationId: api_v1_users_resend_invitation_create
+      description: |-
+        Company-scoped user management. Every query is restricted to the caller's own company on the
+        server; other companies' users are simply not reachable (404). Hard delete is not offered -
+        deactivate instead, which preserves the audit trail.
+      summary: Resend an invitation email
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this user.
+        required: true
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/users/assignable-roles/:
+    get:
+      operationId: api_v1_users_assignable_roles_list
+      description: |-
+        Company-scoped user management. Every query is restricted to the caller's own company on the
+        server; other companies' users are simply not reachable (404). Hard delete is not offered -
+        deactivate instead, which preserves the audit trail.
+      summary: Roles the caller may assign
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoleOption'
+          description: ''
+  /api/v1/users/summary/:
+    get:
+      operationId: api_v1_users_summary_retrieve
+      description: |-
+        Company-scoped user management. Every query is restricted to the caller's own company on the
+        server; other companies' users are simply not reachable (404). Hard delete is not offered -
+        deactivate instead, which preserves the audit trail.
+      summary: Headcount summary for my company
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+          description: ''
+  /healthz/:
+    get:
+      operationId: healthz_retrieve
+      summary: Liveness / database check
+      tags:
+      - System
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+components:
+  schemas:
+    AuditLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        company:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        actor:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        actor_email:
+          type: string
+          readOnly: true
+        action:
+          type: string
+          readOnly: true
+        target_type:
+          type: string
+          readOnly: true
+        target_id:
+          type: string
+          readOnly: true
+        target_repr:
+          type: string
+          readOnly: true
+        metadata:
+          readOnly: true
+        ip_address:
+          type: string
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - action
+      - actor
+      - actor_email
+      - company
+      - created_at
+      - id
+      - ip_address
+      - metadata
+      - target_id
+      - target_repr
+      - target_type
+    ChangePasswordRequest:
+      type: object
+      properties:
+        old_password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+        new_password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - new_password
+      - old_password
+    Company:
+      type: object
+      description: 'Own-company profile. slug, status and ownership are read-only:
+        not editable by tenants.'
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 200
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        phone:
+          oneOf:
+          - type: string
+            pattern: ^\+?[0-9\s\-()]{7,20}$
+            maxLength: 20
+          - type: string
+            maxLength: 0
+        address:
+          type: string
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          maxLength: 3
+        timezone:
+          type: string
+          maxLength: 63
+        primary_color:
+          type: string
+          pattern: ^#[0-9A-Fa-f]{6}$
+          maxLength: 7
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        user_count:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - email
+      - id
+      - name
+      - slug
+      - status
+      - updated_at
+      - user_count
+    CompanyRegistrationRequest:
+      type: object
+      properties:
+        company_name:
+          type: string
+          minLength: 2
+          maxLength: 200
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        last_name:
+          type: string
+          default: ''
+          maxLength: 80
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        phone:
+          oneOf:
+          - type: string
+            default: ''
+            pattern: ^\+?[0-9\s\-()]{7,20}$
+            maxLength: 20
+          - type: string
+            maxLength: 0
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - company_name
+      - email
+      - first_name
+      - password
+    CompanySummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        currency:
+          type: string
+          readOnly: true
+        timezone:
+          type: string
+          readOnly: true
+        primary_color:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+      required:
+      - currency
+      - id
+      - name
+      - primary_color
+      - slug
+      - status
+      - timezone
+    Detail:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    EmailOnlyRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+      required:
+      - email
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - email
+      - password
+    LoginResponse:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+        user:
+          $ref: '#/components/schemas/Me'
+      required:
+      - access
+      - refresh
+      - user
+    Me:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        first_name:
+          type: string
+          readOnly: true
+        last_name:
+          type: string
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+        phone:
+          type: string
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+          default: employee
+        role_display:
+          type: string
+          readOnly: true
+        permissions:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        is_email_verified:
+          type: boolean
+          readOnly: true
+        company:
+          allOf:
+          - $ref: '#/components/schemas/CompanySummary'
+          readOnly: true
+        last_login:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - company
+      - created_at
+      - email
+      - first_name
+      - full_name
+      - id
+      - is_email_verified
+      - last_login
+      - last_name
+      - permissions
+      - phone
+      - role
+      - role_display
+    PaginatedAuditLogList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLog'
+    PaginatedPlatformCompanyList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlatformCompany'
+    PaginatedUserList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+    PasswordResetConfirmRequest:
+      type: object
+      properties:
+        uid:
+          type: string
+          minLength: 1
+        token:
+          type: string
+          minLength: 1
+        new_password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - new_password
+      - token
+      - uid
+    PatchedCompanyUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 200
+        email:
+          type: string
+          format: email
+          minLength: 1
+        phone:
+          oneOf:
+          - type: string
+            pattern: ^\+?[0-9\s\-()]{7,20}$
+            maxLength: 20
+          - type: string
+            maxLength: 0
+        address:
+          type: string
+          maxLength: 1000
+        currency:
+          type: string
+          minLength: 1
+          maxLength: 3
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 63
+        primary_color:
+          type: string
+          minLength: 1
+          pattern: ^#[0-9A-Fa-f]{6}$
+          maxLength: 7
+    PatchedMeUpdateRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        last_name:
+          type: string
+          maxLength: 80
+        phone:
+          oneOf:
+          - type: string
+            pattern: ^\+?[0-9\s\-()]{7,20}$
+            maxLength: 20
+          - type: string
+            maxLength: 0
+    PatchedUserUpdateRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        last_name:
+          type: string
+          maxLength: 80
+        phone:
+          oneOf:
+          - type: string
+            pattern: ^\+?[0-9\s\-()]{7,20}$
+            maxLength: 20
+          - type: string
+            maxLength: 0
+    PlatformCompany:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        email:
+          type: string
+          format: email
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        suspended_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        suspension_reason:
+          type: string
+          readOnly: true
+        user_count:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - currency
+      - email
+      - id
+      - name
+      - slug
+      - status
+      - suspended_at
+      - suspension_reason
+      - user_count
+    PlatformOverview:
+      type: object
+      properties:
+        companies_total:
+          type: integer
+        companies_active:
+          type: integer
+        companies_suspended:
+          type: integer
+        companies_new_30d:
+          type: integer
+        users_total:
+          type: integer
+        users_active:
+          type: integer
+      required:
+      - companies_active
+      - companies_new_30d
+      - companies_suspended
+      - companies_total
+      - users_active
+      - users_total
+    RefreshInputRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+      required:
+      - refresh
+    RoleChangeRequest:
+      type: object
+      properties:
+        role:
+          type: string
+          minLength: 1
+      required:
+      - role
+    RoleEnum:
+      enum:
+      - super_admin
+      - owner
+      - admin
+      - hr_manager
+      - finance_manager
+      - sales_manager
+      - inventory_manager
+      - project_manager
+      - employee
+      type: string
+      description: |-
+        * `super_admin` - Super Admin
+        * `owner` - Company Owner
+        * `admin` - Company Admin
+        * `hr_manager` - HR Manager
+        * `finance_manager` - Finance Manager
+        * `sales_manager` - Sales Manager
+        * `inventory_manager` - Inventory Manager
+        * `project_manager` - Project Manager
+        * `employee` - Employee
+    RoleOption:
+      type: object
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+      required:
+      - label
+      - value
+    StatusEnum:
+      enum:
+      - active
+      - suspended
+      type: string
+      description: |-
+        * `active` - Active
+        * `suspended` - Suspended
+    SuspendRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+      required:
+      - reason
+    TokenPair:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        first_name:
+          type: string
+          readOnly: true
+        last_name:
+          type: string
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+        phone:
+          type: string
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+        role_display:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        is_email_verified:
+          type: boolean
+          readOnly: true
+        invitation_pending:
+          type: boolean
+          readOnly: true
+        last_login:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - email
+      - first_name
+      - full_name
+      - id
+      - invitation_pending
+      - is_active
+      - is_email_verified
+      - last_login
+      - last_name
+      - phone
+      - role
+      - role_display
+    UserCreateRequest:
+      type: object
+      description: No company / is_staff / is_superuser fields exist here, so none
+        can be supplied.
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        last_name:
+          type: string
+          default: ''
+          maxLength: 80
+        phone:
+          oneOf:
+          - type: string
+            default: ''
+            pattern: ^\+?[0-9\s\-()]{7,20}$
+            maxLength: 20
+          - type: string
+            maxLength: 0
+        role:
+          type: string
+          minLength: 1
+      required:
+      - email
+      - first_name
+      - role
+    UserSummary:
+      type: object
+      properties:
+        total:
+          type: integer
+        active:
+          type: integer
+        inactive:
+          type: integer
+        invitations_pending:
+          type: integer
+        by_role:
+          type: object
+          additionalProperties:
+            type: integer
+      required:
+      - active
+      - by_role
+      - inactive
+      - invitations_pending
+      - total
+    VerifyEmailRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+      required:
+      - token
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+tags:
+- name: Auth
+- name: Users
+- name: Company
+- name: Audit
+- name: Platform
+- name: System

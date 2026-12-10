@@ -1,0 +1,6 @@
+[flake8]
+max-line-length = 140
+exclude = migrations,.venv,venv
+per-file-ignores =
+    config/settings/*.py: F403,F405
+    tests/*.py: E501,E127,E731
