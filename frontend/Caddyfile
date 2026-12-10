@@ -1,0 +1,23 @@
+{
+	admin off
+	auto_https off
+}
+
+:{$PORT:8080} {
+	encode gzip
+
+	# Same-origin API: the SPA calls /api/v1, Caddy forwards to the Django service.
+	@backend path /api/* /static/* /admin/*
+	handle @backend {
+		reverse_proxy {$BACKEND_ORIGIN} {
+			header_up Host {upstream_hostport}
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
