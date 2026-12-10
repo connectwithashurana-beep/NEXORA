@@ -1,5 +1,6 @@
 """Production hardening. Anything missing from the environment fails loudly at startup."""
 from decouple import config
+from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa: F401,F403
 
@@ -24,3 +25,7 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 DJANGO_ADMIN_ENABLED = config("DJANGO_ADMIN_ENABLED", default=False, cast=bool)
+
+# No LocMemCache fallback in production: throttling state must be shared across workers.
+if not REDIS_URL or "localhost" in REDIS_URL or "127.0.0.1" in REDIS_URL:  # noqa: F405
+    raise ImproperlyConfigured("REDIS_URL must point to the Railway Redis service (${{Redis.REDIS_URL}}), not localhost.")
