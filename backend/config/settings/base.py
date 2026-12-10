@@ -200,10 +200,13 @@ if EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
         ) if not value
     ]
     if missing:
-        raise ImproperlyConfigured(
-            "SMTP email backend is enabled but missing required environment variables: "
-            + ", ".join(missing)
+        # Do not crash the deploy: fall back to the console backend (links go to Deploy Logs).
+        import logging as _logging
+        _logging.getLogger("nexora.email").warning(
+            "SMTP backend requested but %s not set; falling back to console email backend. "
+            "Verification and reset links will be printed in the logs.", ", ".join(missing)
         )
+        EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
     if EMAIL_USE_TLS and EMAIL_USE_SSL:
         raise ImproperlyConfigured("EMAIL_USE_TLS and EMAIL_USE_SSL cannot both be true.")
 

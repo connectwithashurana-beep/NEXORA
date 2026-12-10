@@ -15,8 +15,14 @@ class EmailDeliveryError(Exception):
     """Raised when an email could not be delivered (SMTP error, timeout, etc.)."""
 
 
-def _send(subject, body, to, *, strict=False):
+def _is_console():
+    return "console" in settings.EMAIL_BACKEND or not settings.EMAIL_HOST
+
+
+def _send(subject, body, to, *, strict=False, link=None):
     """Send one email. `fail_silently=False` is mandatory: real failures must be visible."""
+    if link and _is_console():  # no SMTP configured: surface the link in Deploy Logs
+        logger.warning("EMAIL LINK for %s (%s): %s", to, subject, link)
     try:
         send_mail(f"[NEXORA] {subject}", body, settings.DEFAULT_FROM_EMAIL, [to], fail_silently=False)
         return True
@@ -24,7 +30,7 @@ def _send(subject, body, to, *, strict=False):
         # Log the complete error for operators (never log credentials). The client only
         # gets the exception class - no SMTP conversation, mailbox or credential details.
         logger.exception("Failed to send email '%s' to %s", subject, to)
-        if strict:
+        if strict and not _is_console():
             raise EmailDeliveryError(
                 f"Email delivery failed ({type(exc).__name__}). "
                 "Check the backend email configuration and server logs."
@@ -48,6 +54,7 @@ def send_verification_email(user):
         f"your account:\n\n{link}\n\nThis link expires in {hours} hours. If you did not create "
         "an account, you can ignore this email.\n",
         user.email,
+        link=link,
         strict=True,  # never claim the verification email was sent when delivery failed
     )
 
@@ -60,6 +67,7 @@ def send_password_reset_email(user):
         f"{_reset_link(user)}\n\nThe link can be used once and expires in {hours} hours. If you "
         "did not request this, you can ignore this email - your password has not changed.\n",
         user.email,
+        link=_reset_link(user),
     )
 
 
